@@ -15,6 +15,7 @@ from bisect import bisect_right
 from datetime import date, datetime, time, timedelta
 from functools import total_ordering
 from itertools import accumulate, chain
+from math import floor
 from operator import index
 from typing import TYPE_CHECKING, ClassVar, overload
 
@@ -293,16 +294,14 @@ def _format_directive(  # noqa: C901, PLR0911, PLR0912
             return f"{month:02d}/{day:02d}/{year % 100:02d}"
         case "c":  # as in the C locale
             return _bs_strftime("%a %b %e %H:%M:%S %Y", bs, dt)
-        case ":z":
-            return _colon_offset(dt)
         case "n":
             return "\n"
         case "t":
             return "\t"
         case "%":
             return "%"
-        case _ if spec in _AD_DIRECTIVES:
-            return dt.strftime(directive[0])
+        case _ if spec == ":z" or spec in _AD_DIRECTIVES:
+            return _format_ad_directive(directive, dt)
         case _:
             return directive[0]
 
@@ -313,11 +312,18 @@ def _colon_offset(dt: datetime) -> str:
     return ":".join([offset[:3], *re.findall(r"\d\d", offset[3:])])
 
 
+def _format_ad_directive(directive: re.Match[str], dt: datetime) -> str:
+    if directive[2] == ":z":
+        return _colon_offset(dt)
+    if directive[2] == "s" and dt.tzinfo is not None:
+        # libc's %s interprets the wall time in the system's local zone.
+        return str(floor(dt.timestamp()))
+    return dt.strftime(directive[0])
+
+
 def _ad_strftime(fmt: str, dt: datetime) -> str:
-    """datetime.strftime, plus GNU's %:z on every Python version."""
-    return _DIRECTIVE.sub(
-        lambda m: _colon_offset(dt) if m[2] == ":z" else dt.strftime(m[0]), fmt
-    )
+    """Format an AD datetime with offset-aware %s and GNU's %:z."""
+    return _DIRECTIVE.sub(lambda m: _format_ad_directive(m, dt), fmt)
 
 
 def _bs_strftime(fmt: str, bs: "BSDate", dt: datetime) -> str:
