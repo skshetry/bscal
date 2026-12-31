@@ -229,6 +229,15 @@ def test_bsdate_unix_timestamp(capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out == "2081-01-01T00:00:00+00:00\n"
 
 
+def test_bsdate_epoch_seconds_respect_offset(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bsdate(["+%s", "1970-01-01T05:45:00+05:45"])
+    bsdate(["+%s", "1970-01-01T00:00:00+00:00"])
+    bsdate(["+%s", "1969-12-31T23:59:59.500000+00:00"])
+    assert capsys.readouterr().out == "0\n0\n-1\n"
+
+
 def test_bsdate_double_dash_ends_options(capsys: pytest.CaptureFixture[str]) -> None:
     # As in GNU and BSD date: after "--", "-Iseconds" is a DATE, not an option.
     with pytest.raises(SystemExit):
